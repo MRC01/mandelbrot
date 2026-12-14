@@ -1,0 +1,250 @@
+/* This program draws a Mandelbrot set on the screen.
+ * The user can input:
+ *	The region in the cartesian plan to plot
+ *	The number of iterations before assuming convergence
+ *	The size of the graphics window to view it
+ *	Whether to use shades or color
+ * When the screen is drawn, the user can explore by hitting characters
+ *	to move around, zoom in and out, swap shades/color, and change iteration count.
+ * Code history:
+ *	1985: original version in TRS-80 Extended Color Basic
+ *	1987: ported to Turbo C on Leading Model D
+ *	2026: ported to Linux using SDL 2.0, and made interactive
+ */
+
+#include <stdio.h>
+#include <math.h>
+
+#include "graphics.h"
+
+#define		STARTX	-2.1
+#define		STARTY	1.2
+#define		HEIGHT	2.4
+#define		ITERS	1024
+#define		XSIZE	1200
+#define		YSIZE	1000
+#define		SLOW	0.05
+#define		FAST	0.50
+
+int		Sx, Sy,				// SCREEN POSITION OF PIXEL
+		MaxSx, MaxSy,		// SCREEN SIZE
+		iters,				// NUMBER OF ITERATIONS
+		count,				// THIS ITERATION
+		skipRedraw,
+		colBlack[] = { 0, 0, 0 },
+		colGreyLight[] = { 128, 128, 128 },
+		colGreyDark[] = { 48, 48, 48 },
+		*(*colFunc)(int),	// Pointer to function that gets color
+		*col, ch;
+
+double	aspect,				// aspect RATIO (SCREEN & WORLD)
+		Wx, Wy,				// WORLD POSITION OF PIXEL
+		Zx, Zy, Zx2, Zy2,	// THE WORLD POINT TO ITERATE
+		height,	width,		// WORLD BOX SIZE
+		temp,
+		xscale, yscale,		// WORLD:SCREEN SIZE RATIO
+		stx, sty, enx, eny;	// WORLD BOX BOUNDARIES
+
+GrWin	gr = { .win = NULL, .ren = NULL };
+
+
+// Given world coordinates, draw on screen
+void DrawLine(GrWin *gr, double x1, double y1, double x2, double y2) {
+	int		Sx1, Sy1, Sx2, Sy2;
+
+	Sx1 = (x1 - stx) / xscale;
+	Sx2 = (x2 - stx) / xscale;
+	Sy1 = (y1 - sty) / yscale;
+	Sy2 = (y2 - sty) / yscale;
+	gr_line(gr, Sx1, Sy1, Sx2, Sy2);
+}
+
+// Return a shade that depends on count
+int *GetShade(int count) {
+	static int	rc[3] = { 0, 0, 0 };
+	// use greyshade in steps because the gradations are hard to differentiate
+	count = (count % 64) * 4 + 3;
+	// MRC: do these to make it non-linear
+	//count = sqrt(count) * 16;
+	//count = count * count / 16;
+	rc[0] = rc[1] = rc[2] = 255 - count;
+	return rc;
+}
+
+/* Return a color that depends on count.
+ * Run through ROYGBP with 4 shades of each.
+*/
+int *GetColor(int count) {
+	static int	numCols = 24,
+				colors[][3] = {
+				{255, 0, 0}			// red1
+				, {192, 0, 0}		// red2
+				, {128, 0, 0}		// red3
+				, {64, 0, 0}		// red4
+				, {255, 128, 0}		// orange1
+				, {192, 86, 0}		// orange2
+				, {128, 64, 0}		// orange3
+				, {64, 32, 0}		// orange4
+				, {255, 255, 0}		// yellow1
+				, {192, 192, 0}		// yellow2
+				, {128, 128, 0}		// yellow3
+				, {64, 64, 0}		// yellow4
+				, {0, 255, 0}		// green1
+				, {0, 192, 0}		// green2
+				, {0, 128, 0}		// green3
+				, {0, 64, 0}		// green4
+				, {0, 0, 255}		// blue1
+				, {0, 0, 192}		// blue2
+				, {0, 0, 128}		// blue3
+				, {0, 0, 64}		// blue4
+				, {128, 0, 255}		// purple1
+				, {86, 0, 192}		// purple2
+				, {64, 0, 128}		// purple3
+				, {32, 0, 64}		// purple4
+				};
+	return colors[count % numCols];
+}
+
+void SetDefaultParams() {
+	stx = STARTX;
+	sty = STARTY;
+	height = HEIGHT;
+	iters = ITERS;
+	MaxSx = XSIZE;
+	MaxSy = YSIZE;
+	colFunc = GetColor;
+}
+
+void ComputeRegion() {
+	aspect = (double)MaxSx / (double)MaxSy;
+	width = height * aspect;
+	enx = stx + width;
+	eny = sty - height;
+	xscale = (enx - stx) / MaxSx;
+	yscale = (eny - sty) / MaxSy;
+}
+
+void PrintRegion() {
+	system("/bin/stty cooked echo");
+	printf("x: %.16f\ny: %.16f\nheight: %.16f\niters: %i\n", stx, sty, height, iters);
+	system("/bin/stty raw -echo");
+}
+
+void main(int argc, char *argv[]) {
+	if(argc==2 && argv[1][0] == '?') {
+		puts("mandelbrot {x y height iters xSize ySize shade}");
+		puts("\tx y: the upper left coordinate (default -2.1 1.2)");
+		puts("\theight: vertical coordinate range (default 2.4)");
+		puts("\titers: iteration to do before assuming convergence");
+		puts("\tSize ySize: size in pixels of display window");
+		puts("\tshade: if specified, grey-shade instead of color");
+		puts("The entire set resides within x=(-2, 1/2), y=(-1.2, 1.2).");
+		puts("The width of the domain rectangle will be height*aspect ratio.");
+		puts("All parameters are optional");
+		puts("Commands while displayed:");
+		puts("\t0: set default view");
+		puts("\th,j,k,l: same as Vi - left, down, up, right (shift faster)");
+		puts("\tu,m: zoom out and in (shift faster)");
+		puts("\ti,I: iterations: less (faster) / more (slower)");
+		puts("\ts,c: shaded / colored");
+		puts("\tp: print current parameters");
+		exit(1);
+	}
+	SetDefaultParams();
+	// Set parameters
+	if(argc > 2) {
+		stx = atof(argv[1]);
+		sty = atof(argv[2]);
+	}
+	if(argc > 3)
+		height = atof(argv[3]);
+	if(argc > 4)
+		iters = atoi(argv[4]);
+	if(argc > 6) {
+		MaxSx = atoi(argv[5]);
+		MaxSy = atoi(argv[6]);
+	}
+	if(argc > 7)
+		colFunc = GetShade;
+
+	// Turn on graphics
+	gr_init_size(&gr, MaxSx, MaxSy);
+
+	// turn off input buffering
+	system("/bin/stty raw -echo");
+	// Re-compute & re-draw the view based on user input
+	ch = 0;
+	while(toupper(ch) != 'Q')
+	{
+		if(!skipRedraw) {
+			gr_clear(&gr);
+			ComputeRegion();
+			// Compute & draw each point
+			for (Sy = 0; Sy < MaxSy; Sy++) {
+				for (Sx = 0; Sx < MaxSx; Sx++) {
+					Wx = Sx * xscale + stx;
+					Wy = Sy * yscale + sty;
+					Zx = Zy = 0;
+					count = 0;
+					while ((Zx2 = Zx * Zx) + (Zy2 = Zy * Zy) < 4.0 && count < iters) {
+						temp = Zx2 - Zy2 + Wx;
+						Zy = 2 * Zx * Zy + Wy;
+						Zx = temp;
+						count++;
+					}
+					if(count == iters)
+						col = colBlack;
+					else
+						col = (*colFunc)(count);
+					gr_pointColor(&gr, Sx, Sy, col);
+				}
+				gr_show(&gr);
+			}
+			// Draw X & Y axis on screen
+			gr_setColor(&gr, colGreyDark);
+			DrawLine(&gr, -1, sty, -1, eny);
+			DrawLine(&gr, stx, 1, enx, 1);
+			DrawLine(&gr, stx, -1, enx, -1);
+			gr_setColor(&gr, colGreyLight);
+			DrawLine(&gr, 0, sty, 0, eny);
+			DrawLine(&gr, stx, 0, enx, 0);
+			gr_show(&gr);
+		}
+		skipRedraw = 0;
+
+		ch = getchar();
+		switch(ch)
+		{
+		case '0': SetDefaultParams(); break;
+		case 'p': PrintRegion(); skipRedraw = 1; break;
+		// move left
+		case 'h': stx -= SLOW * width; break;
+		case 'H': stx -= FAST * width; break;
+		// move right
+		case 'l': stx += SLOW * width; break;
+		case 'L': stx += FAST * width; break;
+		// move down
+		case 'j': sty -= SLOW * height; break;
+		case 'J': sty -= FAST * height; break;
+		// move up
+		case 'k': sty += SLOW * height; break;
+		case 'K': sty += FAST * height; break;
+		// zoom out (move out)
+		case 'u': height += SLOW * height; break;
+		case 'U': height += FAST * height; break;
+		// zoom in (move in)
+		case 'm': height -= SLOW * height; break;
+		case 'M': height -= FAST * height; break;
+		// shrink/grow iterations
+		case 'i': iters /= 2; break;
+		case 'I': iters *= 2; break;
+		// change color scheme
+		case 's': colFunc = GetShade; break;
+		case 'c': colFunc = GetColor; break;
+		}
+	}
+	gr_close(&gr);
+	PrintRegion();
+	// restore input buffering
+	system("/bin/stty cooked echo");
+}
