@@ -15,3 +15,8 @@ Get the code, go to the directory and type "make".
 Type "mandelbrot" to run it.
 
 Type "mandelbrot ?" to get a help screen.
+
+Note: the code is simple single threaded.
+The most obvious performance upgrade would be multi-threading.
+Every point is computed individually, so it's ideal for that.
+If you had N cores, with N threads it would run N times as fast.
