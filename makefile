@@ -20,5 +20,5 @@ mandelbrot.o: mandelbrot.c
 	$(CC) mandelbrot.c
 
 mandelbrot: mandelbrot.o graphics.o
-	$(LD) mandelbrot.o graphics.o $(shell sdl2-config --cflags --libs) -lm
+	$(LD) mandelbrot.o graphics.o $(shell sdl2-config --cflags --libs) -lm -lpthread
 	strip mandelbrot

@@ -13,6 +13,7 @@
  */
 
 #include <stdio.h>
+#include <sys/param.h>
 #include <math.h>
 #include <pthread.h>
 
@@ -40,7 +41,7 @@ int		Sx, Sy,				// SCREEN POSITION OF PIXEL
 		MaxSx, MaxSy,		// SCREEN SIZE
 		iters,				// NUMBER OF ITERATIONS
 		count,				// THIS ITERATION
-		row, rowBlock, rowRange,
+		row, rowBlock, rowCount,
 		colBlack[] = { 0, 0, 0 },
 		colGreyLight[] = { 128, 128, 128 },
 		colGreyDark[] = { 48, 48, 48 },
@@ -76,7 +77,7 @@ void DrawLine(GrWin *gr, double x1, double y1, double x2, double y2) {
 }
 
 /* Return a shade that depends on count
- * WARNING: must be thread-safe
+ * WARNING: must be thread-safe after initialization.
 */
 #define SHADECOUNT	64
 #define	SHADESTEP	4
@@ -155,7 +156,7 @@ void PrintRegion() {
 }
 
 /* p points to a 2-D array of colors, each of which is an int[3]
- * Put the given color into p, at the right spot.
+ * Copies the given color into p, at the right spot.
 */
 void PackColor(volatile int *p, int x, int y, int c[]) {
 	int		j;
@@ -164,7 +165,7 @@ void PackColor(volatile int *p, int x, int y, int c[]) {
 }
 
 /* p points to a 2-D array of colors, each of which is an int[3]
- * Return the color from the given position in p.
+ * Return the color at the given position in p.
 */
 int *UnpackColor(volatile int *p, int x, int y) {
 
@@ -173,7 +174,7 @@ int *UnpackColor(volatile int *p, int x, int y) {
 
 // The thread that computes the points
 void *mbotCompute(void *args) {
-	ThreadArgs	*myArgs = args;
+	ThreadArgs	*myArgs = (ThreadArgs *)args;
 	int			x, y, count;
 	double		Wx, Wy, Zx, Zy, Zx2, Zy2, temp;
 	int			*c;
@@ -261,8 +262,8 @@ void main(int argc, char *argv[]) {
 		/* Each thread computes a block of rows.
 		 * Each row has MaxSx points, each of which is an int[3]
 		*/
-		rowRange = workerData[i].yEnd - workerData[i].yStart;
-		workerData[i].points = (int *)malloc(rowRange * MaxSx * sizeof(int[3]));
+		rowCount = workerData[i].yEnd - workerData[i].yStart;
+		workerData[i].points = (int *)malloc(rowCount * MaxSx * sizeof(int[3]));
 	}
 	// Kludge: initialize the color functions by calling them
 	GetShade(0);
@@ -290,8 +291,9 @@ void main(int argc, char *argv[]) {
 
 			// Fetch each computed point from the thread data
 			for (Sy = 0; Sy < MaxSy; Sy++) {
+				// Pick which thread's data to use for this row
+				i = MIN(Sy / rowBlock, THCOUNT - 1);
 				for (Sx = 0; Sx < MaxSx; Sx++) {
-					i = Sy / rowBlock;
 					row = Sy - workerData[i].yStart;
 					col = UnpackColor(workerData[i].points, Sx, row);
 					gr_pointColor(&gr, Sx, Sy, col);
