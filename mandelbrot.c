@@ -130,31 +130,6 @@ int *GetColor(int count) {
 	return colors[count % numCols];
 }
 
-void SetDefaultParams() {
-	stx = STARTX;
-	sty = STARTY;
-	height = HEIGHT;
-	iters = ITERS;
-	MaxSx = XSIZE;
-	MaxSy = YSIZE;
-	colFunc = GetColor;
-}
-
-void ComputeRegion() {
-	aspect = (double)MaxSx / (double)MaxSy;
-	width = height * aspect;
-	enx = stx + width;
-	eny = sty - height;
-	xscale = (enx - stx) / MaxSx;
-	yscale = (eny - sty) / MaxSy;
-}
-
-void PrintRegion() {
-	system("/bin/stty cooked echo");
-	printf("x: %.16f\ny: %.16f\nheight: %.16f\niters: %i\n", stx, sty, height, iters);
-	system("/bin/stty raw -echo");
-}
-
 /* p points to a 2-D array of colors, each of which is an int[3]
  * Copies the given color into p, at the right spot.
 */
@@ -203,30 +178,61 @@ void *mbotCompute(void *args) {
 	}
 }
 
+void SetDefaultParams() {
+	stx = STARTX;
+	sty = STARTY;
+	height = HEIGHT;
+	iters = ITERS;
+	colFunc = GetColor;
+}
+
+void ComputeRegion() {
+	width = height * aspect;
+	enx = stx + width;
+	eny = sty - height;
+	xscale = (enx - stx) / MaxSx;
+	yscale = (eny - sty) / MaxSy;
+}
+
+void PrintRegion() {
+	printf("x: %.16f\ny: %.16f\nheight: %.16f\niters: %i\n", stx, sty, height, iters);
+}
+
+void PrintHelp() {
+	puts("mandelbrot {x y height iters xSize ySize shade}");
+	puts("\tx y: the upper left coordinate (default -2.1 1.2)");
+	puts("\theight: vertical coordinate range (default 2.4)");
+	puts("\titers: iteration to do before assuming convergence");
+	puts("\tSize ySize: size in pixels of display window");
+	puts("\tshade: if specified, grey-shade instead of color");
+	puts("The entire set resides within x=(-2, 1/2), y=(-1.2, 1.2).");
+	puts("The width of the domain rectangle will be height*aspect ratio.");
+	puts("All parameters are optional");
+	puts("Commands while displayed:");
+	puts("\tp: print current region parameters");
+	puts("\t?: print this help screen");
+	puts("\t0: set default view");
+	puts("\th,j,k,l: same as Vi - left, down, up, right (shift faster)");
+	puts("\tu,m: zoom out and in (shift faster)");
+	puts("\ti,I: iterations: less (faster) / more (slower)");
+	puts("\ts,c: shaded / colored");
+}
+
 void main(int argc, char *argv[]) {
 	int		skipRedraw,
 			*col, ch, i;
 
 	if(argc==2 && argv[1][0] == '?') {
-		puts("mandelbrot {x y height iters xSize ySize shade}");
-		puts("\tx y: the upper left coordinate (default -2.1 1.2)");
-		puts("\theight: vertical coordinate range (default 2.4)");
-		puts("\titers: iteration to do before assuming convergence");
-		puts("\tSize ySize: size in pixels of display window");
-		puts("\tshade: if specified, grey-shade instead of color");
-		puts("The entire set resides within x=(-2, 1/2), y=(-1.2, 1.2).");
-		puts("The width of the domain rectangle will be height*aspect ratio.");
-		puts("All parameters are optional");
-		puts("Commands while displayed:");
-		puts("\t0: set default view");
-		puts("\th,j,k,l: same as Vi - left, down, up, right (shift faster)");
-		puts("\tu,m: zoom out and in (shift faster)");
-		puts("\ti,I: iterations: less (faster) / more (slower)");
-		puts("\ts,c: shaded / colored");
-		puts("\tp: print current parameters");
+		PrintHelp();
 		exit(1);
 	}
-	// Set parameters to default, then override if specified
+	/* Set parameters to default, then override if specified
+	 * We can't override screen window size or shape,
+	 *	since it's created only once up front.
+	*/
+	MaxSx = XSIZE;
+	MaxSy = YSIZE;
+	aspect = (double)MaxSx / (double)MaxSy;
 	SetDefaultParams();
 	if(argc > 2) {
 		stx = atof(argv[1]);
@@ -316,7 +322,18 @@ void main(int argc, char *argv[]) {
 		switch(ch)
 		{
 		case '0': SetDefaultParams(); break;
-		case 'p': PrintRegion(); skipRedraw = 1; break;
+		case 'p':
+			system("/bin/stty cooked echo");
+			PrintRegion();
+			system("/bin/stty raw -echo");
+			skipRedraw = 1;
+			break;
+		case '?':
+			system("/bin/stty cooked echo");
+			PrintHelp();
+			system("/bin/stty raw -echo");
+			skipRedraw = 1;
+			break;
 		// move left
 		case 'h': stx -= SLOW * width; break;
 		case 'H': stx -= FAST * width; break;
@@ -344,7 +361,7 @@ void main(int argc, char *argv[]) {
 		}
 	}
 	gr_close(&gr);
-	PrintRegion();
 	// restore input buffering
 	system("/bin/stty cooked echo");
+	PrintRegion();
 }
