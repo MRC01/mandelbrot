@@ -26,3 +26,8 @@ The main thread gives each thread 1/8 of the scan lines.
 Each thread computes its scan lines and stores the results in a buffer.
 The main thread launches the threads, waits for them to complete,
 then scans the buffers and draws the screen.
+
+I suspect I'm doing something wrong with the threads. But I'm not sure what.
+It's my first time to use Linux pthreads.
+On my desktop, it runs perfectly as long as thread count = core count.
+On my laptop, it's buggy with missing scan lines.
