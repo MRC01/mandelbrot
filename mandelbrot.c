@@ -9,11 +9,12 @@
  * Code history:
  *	1985: original version in TRS-80 Extended Color Basic
  *	1987: ported to Turbo C on Leading Model D
- *	2026: ported to Linux using SDL 2.0, and made interactive
+ *	2026: ported to Linux using SDL 2.0, made interactive and multi-threaded
  */
 
 #include <stdio.h>
 #include <math.h>
+#include <pthread.h>
 
 #include "graphics.h"
 
@@ -25,17 +26,23 @@
 #define		YSIZE	1000
 #define		SLOW	0.05
 #define		FAST	0.50
+#define		THCOUNT	8
+
+struct ThreadArgs {
+	int	yStart, yEnd;
+	volatile int *points;
+};
+typedef struct ThreadArgs ThreadArgs;
 
 int		Sx, Sy,				// SCREEN POSITION OF PIXEL
 		MaxSx, MaxSy,		// SCREEN SIZE
 		iters,				// NUMBER OF ITERATIONS
 		count,				// THIS ITERATION
-		skipRedraw,
+		row, rowBlock, rowRange,
 		colBlack[] = { 0, 0, 0 },
 		colGreyLight[] = { 128, 128, 128 },
 		colGreyDark[] = { 48, 48, 48 },
-		*(*colFunc)(int),	// Pointer to function that gets color
-		*col, ch;
+		*(*colFunc)(int);	// Pointer to function that gets color
 
 double	aspect,				// aspect RATIO (SCREEN & WORLD)
 		Wx, Wy,				// WORLD POSITION OF PIXEL
@@ -45,8 +52,15 @@ double	aspect,				// aspect RATIO (SCREEN & WORLD)
 		xscale, yscale,		// WORLD:SCREEN SIZE RATIO
 		stx, sty, enx, eny;	// WORLD BOX BOUNDARIES
 
+pthread_t	worker[THCOUNT];
+ThreadArgs	workerData[THCOUNT];
+
 GrWin	gr = { .win = NULL, .ren = NULL };
 
+void dbgMsg(char *msg) {
+	fprintf(stderr, "%s\n", msg);
+	fflush(stderr);
+}
 
 // Given world coordinates, draw on screen
 void DrawLine(GrWin *gr, double x1, double y1, double x2, double y2) {
@@ -59,20 +73,28 @@ void DrawLine(GrWin *gr, double x1, double y1, double x2, double y2) {
 	gr_line(gr, Sx1, Sy1, Sx2, Sy2);
 }
 
-// Return a shade that depends on count
+/* Return a shade that depends on count
+ * WARNING: must be thread-safe
+*/
+#define SHADECOUNT	64
+#define	SHADESTEP	4
 int *GetShade(int count) {
-	static int	rc[3] = { 0, 0, 0 };
-	// use greyshade in steps because the gradations are hard to differentiate
-	count = (count % 64) * 4 + 3;
-	// MRC: do these to make it non-linear
-	//count = sqrt(count) * 16;
-	//count = count * count / 16;
-	rc[0] = rc[1] = rc[2] = 255 - count;
-	return rc;
+	static int	init = 0,
+				shades[SHADECOUNT][3];
+
+	if(init == 0) {
+		// use greyshade in steps because the gradations are hard to differentiate
+		for(int i = 0; i < SHADECOUNT; i++) {
+			shades[i][0] = shades[i][1] = shades[i][2] = 255 - (i * SHADESTEP);
+		}
+		init = 1;
+	}
+	return shades[count % SHADECOUNT];
 }
 
 /* Return a color that depends on count.
  * Run through ROYGBP with 4 shades of each.
+ * WARNING: must be thread-safe
 */
 int *GetColor(int count) {
 	static int	numCols = 24,
@@ -130,7 +152,58 @@ void PrintRegion() {
 	system("/bin/stty raw -echo");
 }
 
+/* p points to a 2-D array of colors, each of which is an int[3]
+ * Put the given color into p, at the right spot.
+*/
+void PackColor(volatile int *p, int x, int y, int c[]) {
+	int		j;
+	for(j = 0; j < 3; j++)
+	 	*(p + (3 * (y * MaxSx + x)) + j) = c[j];
+}
+
+/* p points to a 2-D array of colors, each of which is an int[3]
+ * Return the color from the given position in p.
+*/
+int *UnpackColor(volatile int *p, int x, int y) {
+
+	return (p + (3 * (y * MaxSx + x)));
+}
+
+// The thread that computes the points
+void *mbotCompute(void *args) {
+	ThreadArgs	*myArgs = args;
+	int			x, y, count;
+	double		Wx, Wy, Zx, Zy, Zx2, Zy2, temp;
+	int			*c;
+
+	// Compute each point & set in the points buffer
+	for(y = myArgs->yStart; y < myArgs->yEnd; y++) {
+		for(x = 0; x < MaxSx; x++) {
+			Wx = x * xscale + stx;
+			Wy = y * yscale + sty;
+			Zx = Zy = 0;
+			count = 0;
+			while((Zx2 = Zx * Zx) + (Zy2 = Zy * Zy) < 4.0 && count < iters) {
+				temp = Zx2 - Zy2 + Wx;
+				Zy = 2 * Zx * Zy + Wy;
+				Zx = temp;
+				count++;
+			}
+			if(count == iters)
+				// Converged - color black
+				c = colBlack;
+			else
+				// Diverged - color based on value
+				c = (*colFunc)(count);
+			PackColor(myArgs->points, x, (y - myArgs->yStart), c);
+		}
+	}
+}
+
 void main(int argc, char *argv[]) {
+	int		skipRedraw,
+			*col, ch, i;
+
 	if(argc==2 && argv[1][0] == '?') {
 		puts("mandelbrot {x y height iters xSize ySize shade}");
 		puts("\tx y: the upper left coordinate (default -2.1 1.2)");
@@ -150,8 +223,8 @@ void main(int argc, char *argv[]) {
 		puts("\tp: print current parameters");
 		exit(1);
 	}
+	// Set parameters to default, then override if specified
 	SetDefaultParams();
-	// Set parameters
 	if(argc > 2) {
 		stx = atof(argv[1]);
 		sty = atof(argv[2]);
@@ -167,10 +240,36 @@ void main(int argc, char *argv[]) {
 	if(argc > 7)
 		colFunc = GetShade;
 
+	ComputeRegion();
+
+	// Set up the worker thread data
+	rowBlock = MaxSy / THCOUNT;
+	for(i = 0; i < THCOUNT; i++) {
+		row = rowBlock * i;
+		workerData[i].yStart = row;
+		if(i == THCOUNT - 1) {
+			/* The last thread goes to the end of the screen,
+			 * so it has a few extra rows if screen size is not an exact multiple of thread count.
+			*/
+			workerData[i].yEnd = MaxSy;
+		} else {
+			workerData[i].yEnd = row + rowBlock;
+		}
+
+		/* Each thread computes a block of rows.
+		 * Each row has MaxSx points, each of which is an int[3]
+		*/
+		rowRange = workerData[i].yEnd - workerData[i].yStart;
+		workerData[i].points = (int *)malloc(rowRange * MaxSx * sizeof(int[3]));
+	}
+	// Kludge: initialize the color functions by calling them
+	GetShade(0);
+	GetColor(0);
+
 	// Turn on graphics
 	gr_init_size(&gr, MaxSx, MaxSy);
 
-	// turn off input buffering
+	// turn off input buffering, for instant key presses
 	system("/bin/stty raw -echo");
 	// Re-compute & re-draw the view based on user input
 	ch = 0;
@@ -179,23 +278,20 @@ void main(int argc, char *argv[]) {
 		if(!skipRedraw) {
 			gr_clear(&gr);
 			ComputeRegion();
-			// Compute & draw each point
+
+			// Fire the threads
+			for(i = 0; i < THCOUNT; i++)
+				pthread_create(&worker[i], NULL, mbotCompute, &(workerData[i]));
+			// Wait for the threads to complete
+			for(i = 0; i < THCOUNT; i++)
+				pthread_join(worker[i], NULL);
+
+			// Fetch each computed point from the thread data
 			for (Sy = 0; Sy < MaxSy; Sy++) {
 				for (Sx = 0; Sx < MaxSx; Sx++) {
-					Wx = Sx * xscale + stx;
-					Wy = Sy * yscale + sty;
-					Zx = Zy = 0;
-					count = 0;
-					while ((Zx2 = Zx * Zx) + (Zy2 = Zy * Zy) < 4.0 && count < iters) {
-						temp = Zx2 - Zy2 + Wx;
-						Zy = 2 * Zx * Zy + Wy;
-						Zx = temp;
-						count++;
-					}
-					if(count == iters)
-						col = colBlack;
-					else
-						col = (*colFunc)(count);
+					i = Sy / rowBlock;
+					row = Sy - workerData[i].yStart;
+					col = UnpackColor(workerData[i].points, Sx, row);
 					gr_pointColor(&gr, Sx, Sy, col);
 				}
 				gr_show(&gr);
