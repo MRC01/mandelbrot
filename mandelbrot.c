@@ -18,6 +18,8 @@
 
 #include "graphics.h"
 
+#define	WIN_TITLE "Mandlebrot"
+
 #define		STARTX	-2.1
 #define		STARTY	1.2
 #define		HEIGHT	2.4
@@ -267,7 +269,7 @@ void main(int argc, char *argv[]) {
 	GetColor(0);
 
 	// Turn on graphics
-	gr_init_size(&gr, MaxSx, MaxSy);
+	gr_init_size(&gr, WIN_TITLE, MaxSx, MaxSy);
 
 	// turn off input buffering, for instant key presses
 	system("/bin/stty raw -echo");

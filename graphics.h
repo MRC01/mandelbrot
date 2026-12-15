@@ -11,8 +11,8 @@ typedef struct
         SDL_Renderer    *ren;
 } GrWin;
 
-bool	gr_init(GrWin *g);
-bool	gr_init_size(GrWin *g, int lenx, int leny);
+bool	gr_init(GrWin *g, char *winTitle);
+bool	gr_init_size(GrWin *g, char *winTitle, int lenx, int leny);
 int		*gr_get_size();
 
 void	gr_clear(GrWin *g);

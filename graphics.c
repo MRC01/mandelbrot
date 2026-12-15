@@ -3,20 +3,14 @@
 
 #include "graphics.h"
 
-#define	WIN_TITLE = "GOMS"
-
 int		scr_siz[] = {GR_WIDTH, GR_HEIGHT};
 
-bool gr_init(GrWin *g)
+bool gr_init(GrWin *g, char *winTitle)
 {
-	return gr_init_size(g, GR_WIDTH, GR_HEIGHT);
+	return gr_init_size(g, winTitle, GR_WIDTH, GR_HEIGHT);
 }
 
-int	*gr_get_size() {
-	return scr_siz;
-}
-
-bool gr_init_size(GrWin *g, int lenx, int leny)
+bool gr_init_size(GrWin *g, char *winTitle, int lenx, int leny)
 {
 	SDL_Window		*win;
 	SDL_Renderer	*ren;
@@ -30,7 +24,7 @@ bool gr_init_size(GrWin *g, int lenx, int leny)
 		printSdlError("SDL_Init");
 		return true;
 	}
-	win = SDL_CreateWindow("GOMS", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, lenx, leny, 0);
+	win = SDL_CreateWindow(winTitle, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, lenx, leny, 0);
 	if(win)
 		g->win = win;
 	else
@@ -51,6 +45,10 @@ bool gr_init_size(GrWin *g, int lenx, int leny)
 	SDL_SetRenderDrawColor(g->ren, 200, 200, 200, SDL_ALPHA_OPAQUE);
 
 	return false;
+}
+
+int	*gr_get_size() {
+	return scr_siz;
 }
 
 void gr_clear(GrWin *g)
