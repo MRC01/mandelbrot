@@ -29,5 +29,5 @@ then scans the buffers and draws the screen.
 
 I suspect I'm doing something wrong with the threads. But I'm not sure what.
 It's my first time to use Linux pthreads.
-On my desktop, it runs perfectly as long as thread count = core count.
+On my desktop, it runs perfectly under all settings & conditions.
 On my laptop, it's buggy with missing scan lines.
