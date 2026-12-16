@@ -29,7 +29,7 @@
 #define		YSIZE	1000
 #define		SLOW	0.05
 #define		FAST	0.50
-#define		THCOUNT	12
+#define		THCOUNT	8
 
 struct ThreadArgs {
 	int	yStart, yEnd;
@@ -41,6 +41,7 @@ int		Sx, Sy,				// SCREEN POSITION OF PIXEL
 		MaxSx, MaxSy,		// SCREEN SIZE
 		iters,				// NUMBER OF ITERATIONS
 		count,				// THIS ITERATION
+		tCount,				// THREAD COUNT
 		row, rowBlock, rowCount,
 		colBlack[] = { 0, 0, 0 },
 		colGreyLight[] = { 128, 128, 128 },
@@ -55,8 +56,8 @@ double	aspect,				// aspect RATIO (SCREEN & WORLD)
 		xscale, yscale,		// WORLD:SCREEN SIZE RATIO
 		stx, sty, enx, eny;	// WORLD BOX BOUNDARIES
 
-pthread_t	worker[THCOUNT];
-ThreadArgs	workerData[THCOUNT];
+pthread_t	*worker;
+ThreadArgs	*workerData;
 
 GrWin	gr = { .win = NULL, .ren = NULL };
 
@@ -199,11 +200,12 @@ void PrintRegion() {
 }
 
 void PrintHelp() {
-	puts("mandelbrot {x y height iters xSize ySize shade}");
+	puts("mandelbrot {x y height xSize ySize iters threads shade}");
 	puts("\tx y: the upper left coordinate (default -2.1 1.2)");
 	puts("\theight: vertical coordinate range (default 2.4)");
-	puts("\titers: iteration to do before assuming convergence");
-	puts("\tSize ySize: size in pixels of display window");
+	puts("\txSize ySize: size in pixels of display window");
+	puts("\titers: iteration count before assuming convergence");
+	puts("\tthreads: how many threads to use for processing");
 	puts("\tshade: if specified, grey-shade instead of color");
 	puts("The entire set resides within x=(-2, 1/2), y=(-1.2, 1.2).");
 	puts("The width of the domain rectangle will be height*aspect ratio.");
@@ -219,7 +221,7 @@ void PrintHelp() {
 }
 
 void main(int argc, char *argv[]) {
-	int		skipRedraw,
+	int		skipRedraw = 0,
 			*col, ch, i;
 
 	if(argc==2 && argv[1][0] == '?') {
@@ -232,6 +234,7 @@ void main(int argc, char *argv[]) {
 	*/
 	MaxSx = XSIZE;
 	MaxSy = YSIZE;
+	tCount = THCOUNT;
 	SetDefaultParams();
 	if(argc > 2) {
 		stx = atof(argv[1]);
@@ -239,24 +242,28 @@ void main(int argc, char *argv[]) {
 	}
 	if(argc > 3)
 		height = atof(argv[3]);
-	if(argc > 4)
-		iters = atoi(argv[4]);
-	if(argc > 6) {
-		MaxSx = atoi(argv[5]);
-		MaxSy = atoi(argv[6]);
+	if(argc > 5) {
+		MaxSx = atoi(argv[4]);
+		MaxSy = atoi(argv[5]);
 	}
+	if(argc > 6)
+		iters = atoi(argv[6]);
 	if(argc > 7)
+		tCount = atoi(argv[7]);
+	if(argc > 8)
 		colFunc = GetShade;
 	aspect = (double)MaxSx / (double)MaxSy;
 
 	ComputeRegion();
 
 	// Set up the worker thread data
-	rowBlock = MaxSy / THCOUNT;
-	for(i = 0; i < THCOUNT; i++) {
+	worker = (pthread_t *)malloc(tCount * sizeof(pthread_t));
+	workerData = (ThreadArgs *)malloc(tCount * sizeof(ThreadArgs));
+	rowBlock = MaxSy / tCount;
+	for(i = 0; i < tCount; i++) {
 		row = rowBlock * i;
 		workerData[i].yStart = row;
-		if(i == THCOUNT - 1) {
+		if(i == tCount - 1) {
 			/* The last thread goes to the end of the screen,
 			 * so it has a few extra rows if screen size is not an exact multiple of thread count.
 			*/
@@ -289,16 +296,16 @@ void main(int argc, char *argv[]) {
 			ComputeRegion();
 
 			// Fire the threads
-			for(i = 0; i < THCOUNT; i++)
+			for(i = 0; i < tCount; i++)
 				pthread_create(&worker[i], NULL, mbotCompute, &(workerData[i]));
 			// Wait for the threads to complete
-			for(i = 0; i < THCOUNT; i++)
+			for(i = 0; i < tCount; i++)
 				pthread_join(worker[i], NULL);
 
 			// Fetch each computed point from the thread data
 			for (Sy = 0; Sy < MaxSy; Sy++) {
 				// Pick which thread's data to use for this row
-				i = MIN(Sy / rowBlock, THCOUNT - 1);
+				i = MIN(Sy / rowBlock, tCount - 1);
 				for (Sx = 0; Sx < MaxSx; Sx++) {
 					row = Sy - workerData[i].yStart;
 					col = UnpackColor(workerData[i].points, Sx, row);
