@@ -311,7 +311,6 @@ void main(int argc, char *argv[]) {
 					col = UnpackColor(workerData[i].points, Sx, row);
 					gr_pointColor(&gr, Sx, Sy, col);
 				}
-				gr_show(&gr);
 			}
 			// Draw X & Y axis on screen
 			gr_setColor(&gr, colGreyDark);
