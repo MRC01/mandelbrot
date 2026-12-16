@@ -353,11 +353,27 @@ void main(int argc, char *argv[]) {
 		case 'k': sty += SLOW * height; break;
 		case 'K': sty += FAST * height; break;
 		// zoom out (move out)
-		case 'u': height += SLOW * height; break;
-		case 'U': height += FAST * height; break;
+		case 'u':
+			stx -= width * (SLOW / 2.0);
+			sty += height * (SLOW / 2.0);
+			height += height * SLOW;
+			break;
+		case 'U':
+			stx -= width * (FAST / 2.0);
+			sty += height * (FAST / 2.0);
+			height += height * FAST;
+			break;
 		// zoom in (move in)
-		case 'm': height -= SLOW * height; break;
-		case 'M': height -= FAST * height; break;
+		case 'm':
+			stx += width * (SLOW / 2.0);
+			sty -= height * (SLOW / 2.0);
+			height -= height * SLOW;
+			break;
+		case 'M':
+			stx += width * (FAST / 2.0);
+			sty -= height * (FAST / 2.0);
+			height -= height * FAST;
+			break;
 		// shrink/grow iterations
 		case 'i': iters /= 2; break;
 		case 'I': iters *= 2; break;
