@@ -21,8 +21,8 @@ The most obvious performance upgrade is multi-threading.
 Every point is computed individually, so they can all run simultaneously
 and independently, with no coordination.
 If you have N cores, with N threads it runs N times as fast.
-The default thread count is 12.
-The main thread gives each thread 1/12 of the scan lines.
+The default thread count is 8, though this can be set by parameter.
+The main thread gives each of the N threads 1/N of the scan lines.
 Each thread computes its scan lines and stores the results in a buffer.
 The main thread launches the threads, waits for them to complete,
 then scans the buffers and draws the screen.
