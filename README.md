@@ -26,10 +26,3 @@ The main thread gives each thread 1/12 of the scan lines.
 Each thread computes its scan lines and stores the results in a buffer.
 The main thread launches the threads, waits for them to complete,
 then scans the buffers and draws the screen.
-
-I may be doing something wrong with the SDL graphics...
-On two desktops, running different versions of Ubuntu with different graphics cards & drivers,
-it runs perfectly under all settings & conditions.
-On my laptop, it's buggy with missing scan lines.
-I think it's a bug in SDL on my laptop which has Intel HD graphics,
-because I added the "nomodeset" kernel parameter and the problem disappeared.
