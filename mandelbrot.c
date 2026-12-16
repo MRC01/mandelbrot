@@ -48,7 +48,7 @@ int		Sx, Sy,				// SCREEN POSITION OF PIXEL
 		colGreyDark[] = { 48, 48, 48 },
 		*(*colFunc)(int);	// Pointer to function that gets color
 
-double	aspect,				// aspect RATIO (SCREEN & WORLD)
+long double aspect,				// aspect RATIO (SCREEN & WORLD)
 		Wx, Wy,				// WORLD POSITION OF PIXEL
 		Zx, Zy, Zx2, Zy2,	// THE WORLD POINT TO ITERATE
 		height,	width,		// WORLD BOX SIZE
@@ -67,7 +67,7 @@ void dbgMsg(char *msg) {
 }
 
 // Given world coordinates, draw on screen
-void DrawLine(GrWin *gr, double x1, double y1, double x2, double y2) {
+void DrawLine(GrWin *gr, long double x1, long double y1, long double x2, long double y2) {
 	int		Sx1, Sy1, Sx2, Sy2;
 
 	Sx1 = (x1 - stx) / xscale;
@@ -152,7 +152,7 @@ int *UnpackColor(volatile int *p, int x, int y) {
 void *mbotCompute(void *args) {
 	ThreadArgs	*myArgs = (ThreadArgs *)args;
 	int			x, y, count;
-	double		Wx, Wy, Zx, Zy, Zx2, Zy2, temp;
+	long double	Wx, Wy, Zx, Zy, Zx2, Zy2, temp;
 	int			*c;
 
 	// Compute each point & set in the points buffer
@@ -196,7 +196,7 @@ void ComputeRegion() {
 }
 
 void PrintRegion() {
-	printf("x: %.16f\ny: %.16f\nheight: %.16f\niters: %i\n", stx, sty, height, iters);
+	printf("x: %Le\ny: %Le\nheight: %Le\niters: %i\n", stx, sty, height, iters);
 }
 
 void PrintHelp() {
@@ -252,7 +252,7 @@ void main(int argc, char *argv[]) {
 		tCount = atoi(argv[7]);
 	if(argc > 8)
 		colFunc = GetShade;
-	aspect = (double)MaxSx / (double)MaxSy;
+	aspect = (long double)MaxSx / (long double)MaxSy;
 
 	ComputeRegion();
 
