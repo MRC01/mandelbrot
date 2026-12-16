@@ -221,7 +221,7 @@ void PrintHelp() {
 }
 
 void main(int argc, char *argv[]) {
-	int		skipRedraw = 0,
+	int		skipRedraw,
 			*col, ch, i;
 
 	if(argc==2 && argv[1][0] == '?') {
@@ -288,7 +288,7 @@ void main(int argc, char *argv[]) {
 	// turn off input buffering, for instant key presses
 	system("/bin/stty raw -echo");
 	// Re-compute & re-draw the view based on user input
-	ch = 0;
+	skipRedraw = ch = 0;
 	while(toupper(ch) != 'Q')
 	{
 		if(!skipRedraw) {

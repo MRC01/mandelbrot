@@ -72,15 +72,15 @@ int gr_line(GrWin *g, double x1, double y1, double x2, double y2)
 	return SDL_RenderDrawLineF(g->ren, x1, y1, x2, y2);
 }
 
-int gr_point(GrWin *g, double x, double y)
+int gr_point(GrWin *g, int x, int y)
 {
-	return SDL_RenderDrawPointF(g->ren, x, y);
+	return SDL_RenderDrawPoint(g->ren, x, y);
 }
 
-int gr_pointColor(GrWin *g, double x, double y, int c[])
+int gr_pointColor(GrWin *g, int x, int y, int c[])
 {
 	gr_setColor(g, c);
-	return SDL_RenderDrawPointF(g->ren, x, y);
+	return SDL_RenderDrawPoint(g->ren, x, y);
 }
 
 void gr_close(GrWin *g)

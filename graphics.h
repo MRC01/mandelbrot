@@ -17,8 +17,8 @@ int		*gr_get_size();
 
 void	gr_clear(GrWin *g);
 void	gr_setColor(GrWin *g, int []);
-int		gr_point(GrWin *g, double x, double y),
-		gr_pointColor(GrWin *g, double x, double y, int[]);
+int		gr_point(GrWin *g, int x, int y),
+		gr_pointColor(GrWin *g, int x, int y, int[]);
 int		gr_line(GrWin *g, double x1, double y1, double x2, double y2);
 void	gr_show(GrWin *g);
 
