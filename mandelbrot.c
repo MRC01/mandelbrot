@@ -29,7 +29,7 @@
 #define		YSIZE	1000
 #define		SLOW	0.05
 #define		FAST	0.50
-#define		THCOUNT	8
+#define		THCOUNT	12
 
 struct ThreadArgs {
 	int	yStart, yEnd;
@@ -232,7 +232,6 @@ void main(int argc, char *argv[]) {
 	*/
 	MaxSx = XSIZE;
 	MaxSy = YSIZE;
-	aspect = (double)MaxSx / (double)MaxSy;
 	SetDefaultParams();
 	if(argc > 2) {
 		stx = atof(argv[1]);
@@ -248,6 +247,7 @@ void main(int argc, char *argv[]) {
 	}
 	if(argc > 7)
 		colFunc = GetShade;
+	aspect = (double)MaxSx / (double)MaxSy;
 
 	ComputeRegion();
 
