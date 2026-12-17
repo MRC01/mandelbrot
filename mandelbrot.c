@@ -173,7 +173,7 @@ void *mbotCompute(void *args) {
 				// Converged - color black
 				c = colBlack;
 			else
-				// Diverged - color based on value
+				// Diverged - color based on iteration count
 				c = (*colFunc)(count);
 			PackColor(myArgs->points, x, (y - myArgs->yStart), c);
 		}
