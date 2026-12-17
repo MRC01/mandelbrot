@@ -152,7 +152,7 @@ int *UnpackColor(volatile int *p, int x, int y) {
 void *mbotCompute(void *args) {
 	ThreadArgs	*myArgs = (ThreadArgs *)args;
 	int			x, y, count;
-	long double	Wx, Wy, Zx, Zy, Zx2, Zy2, temp;
+	long double	Wx, Wy, Zx, Zy, x2, y2;
 	int			*c;
 
 	// Compute each point & set in the points buffer
@@ -160,12 +160,13 @@ void *mbotCompute(void *args) {
 		for(x = 0; x < MaxSx; x++) {
 			Wx = x * xscale + stx;
 			Wy = y * yscale + sty;
-			Zx = Zy = 0;
+			Zx = Zy = x2 = y2 = 0;
 			count = 0;
-			while((Zx2 = Zx * Zx) + (Zy2 = Zy * Zy) < 4.0 && count < iters) {
-				temp = Zx2 - Zy2 + Wx;
-				Zy = 2 * Zx * Zy + Wy;
-				Zx = temp;
+			while(x2 + y2 < 4.0 && count < iters) {
+				x2 = Zx * Zx;
+				y2 = Zy * Zy;
+				Zy = (Zx + Zx) * Zy + Wy;
+				Zx = x2 - y2 + Wx;
 				count++;
 			}
 			if(count == iters)
