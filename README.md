@@ -26,3 +26,9 @@ The main thread gives each of the N threads 1/N of the scan lines.
 Each thread computes its scan lines and stores the results in a buffer.
 The main thread launches the threads, waits for them to complete,
 then scans the buffers and draws the screen.
+
+Another threading tradeoff: each thread processes its block of scan lines and stores the results in its buffer.
+But what results should it store: the raw value (an int), or the color to use (an int[3])?
+The first takes only 1/3 as much storage space, and it enables switching between color & shade views without reprocessing, but only redrawing.
+The second is more efficient because it performs the raw value to color lookup on each thread, thus in parallel,
+while the first does it on the main thread, which is single-threaded and slower.
